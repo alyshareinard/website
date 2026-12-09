@@ -18,9 +18,9 @@
 	</p>
 
 	<p>
-		<strong>Account information.</strong> The AI features require Sign in with Apple. We receive an
-		account identifier and your email address (or Apple's private relay address, if you choose to
-		hide your email).
+		<strong>Account information.</strong> The AI features require Sign in with Apple. Premium also
+		requires it. We receive an account identifier and your email address (or Apple's private relay
+		address, if you choose to hide your email).
 	</p>
 
 	<p>
@@ -130,6 +130,12 @@
 		Your tasks stay on your device and in your iCloud until you delete them. You can manage iCloud
 		data in your device settings. We keep account information and usage records until you ask us to
 		delete your account, unless the law requires us to keep something longer.
+	</p>
+
+	<p>
+		You can delete your account in Settings. If your login is also used by another Tech-Aly app,
+		deleting your account removes your Just Three Things usage records but keeps that login, so the
+		other app still works.
 	</p>
 
 	<p>
