@@ -8,8 +8,8 @@
 		<span class="eyebrow">Made for play</span>
 		<h1>Games &amp; apps</h1>
 		<p class="lead">
-			Tools I built for friends, family and myself. The games run in any browser, so iPhone,
-			Android and desktop players can share the same table.
+			Tools I built for friends, family and myself. The games and ChocoCritique run in any
+			browser, on iPhone, Android or desktop, so everyone can share the same table.
 		</p>
 	</header>
 
@@ -34,9 +34,13 @@
 					{/each}
 				</ul>
 				<div class="actions">
-					<a class="btn-primary" href={game.link} target="_blank" rel="noopener noreferrer"
-						>{game.cta} ↗</a
-					>
+					{#if game.internal}
+						<a class="btn-primary" href={game.link}>{game.cta} →</a>
+					{:else}
+						<a class="btn-primary" href={game.link} target="_blank" rel="noopener noreferrer"
+							>{game.cta} ↗</a
+						>
+					{/if}
 					{#if game.support}
 						<a
 							class="btn-secondary"

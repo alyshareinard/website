@@ -1,0 +1,264 @@
+/*
+ * Styles for the embedded Cocoa Rater (ChocoCritique) app. Everything is prefixed with .cocoa-app so it
+ * can't leak into the rest of the site, and the resets at the bottom undo the site's global element styles
+ * (button, input, headings, links) inside the app.
+ */
+.cocoa-app {
+  --bg: #fbf6ef;
+  --surface: #ffffff;
+  --surface-2: #f4ebdf;
+  --text: #3a2418;
+  --muted: #7d6656;
+  --border: #e7d8c6;
+  --accent: #7a3e22;
+  --accent-contrast: #fff8ef;
+  --gold: #e3a21a;
+  --danger: #b3261e;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgb(58 36 24 / 8%), 0 4px 16px rgb(58 36 24 / 6%);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cocoa-app {
+      --bg: #1a120e;
+      --surface: #261a14;
+      --surface-2: #31221a;
+      --text: #f3e6d8;
+      --muted: #b49a86;
+      --border: #44322a;
+      --accent: #d08a5a;
+      --accent-contrast: #1a120e;
+      --gold: #f0b429;
+      --danger: #f2877f;
+      --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+      color-scheme: dark;
+    }
+}
+
+.cocoa-app *,
+.cocoa-app *::before,
+.cocoa-app *::after {
+  box-sizing: border-box;
+}
+
+.cocoa-app {
+  max-width: 46rem;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.cocoa-app h1,
+.cocoa-app h2,
+.cocoa-app h3 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.cocoa-app button,
+.cocoa-app input,
+.cocoa-app select,
+.cocoa-app textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.cocoa-app input[type='text'],
+.cocoa-app select,
+.cocoa-app textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.cocoa-app textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.cocoa-app :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cocoa-app button {
+  cursor: pointer;
+}
+
+.cocoa-app button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.cocoa-app .cc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.cocoa-app .cc-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.cocoa-app .cc-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.cocoa-app .cc-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.cocoa-app .cc-btn-danger {
+  color: var(--danger);
+  border-color: currentColor;
+}
+
+.cocoa-app .cc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.cocoa-app .muted {
+  color: var(--muted);
+}
+
+.cocoa-app .stars {
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.cocoa-app .error {
+  color: var(--danger);
+}
+
+.cocoa-app .page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.cocoa-app .page-head h2 {
+  font-size: 1.4rem;
+}
+
+.cocoa-app .list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cocoa-app .list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.cocoa-app .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+}
+
+.cocoa-app .section-title {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cocoa-app dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+}
+
+.cocoa-app dialog::backdrop {
+  background: rgb(20 10 5 / 55%);
+}
+
+/* Undo the site's global element styles inside the app */
+.cocoa-app button {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+.cocoa-app h1,
+.cocoa-app h2,
+.cocoa-app h3 {
+  margin: 0;
+  text-align: left;
+  letter-spacing: normal;
+  font-family: inherit;
+  color: inherit;
+}
+
+.cocoa-app p {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.cocoa-app a {
+  color: var(--accent);
+}
+
+.cocoa-app input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.cocoa-app select,
+.cocoa-app textarea {
+  padding: 0.55rem 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.cocoa-app input::placeholder,
+.cocoa-app textarea::placeholder {
+  color: var(--muted);
+}
+
+.cocoa-app :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cocoa-app [id] {
+  scroll-margin-top: 0;
+}

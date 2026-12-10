@@ -70,7 +70,8 @@ const clientProjects = [
 
 export const projects = clientProjects.map((project) => ({ ...project, slug: slugify(project.title) }));
 
-// Multiplayer browser games. They run on their own servers (Socket.IO), so these link out.
+// Browser games and tools. Keesh and Mahjong run on their own servers (Socket.IO), so those link out;
+// entries with `internal: true` are pages on this site.
 export const games = [
 	{
 		id: 'keesh',
@@ -109,6 +110,24 @@ export const games = [
 			label: 'Learn scoring',
 			href: 'https://mahjong-production-5d1d.up.railway.app/learn-scoring'
 		}
+	},
+	{
+		id: 'cocoa-rater',
+		title: 'ChocoCritique',
+		tagline: 'Rate and compare hot chocolates and pains au chocolat, in English or French.',
+		description:
+			'A hot chocolate rater I made for myself and my friends, on iPhone or Android. Score a hot chocolate on cocoa intensity, sweet-bitter balance and texture, note the milk and the venue, and keep a personal list of your favorites. Your ratings are saved in your browser, with no account needed.',
+		highlights: [
+			'Rate cocoa intensity, sweetness and texture',
+			'Keep track of venues and compare drinks',
+			'English and French',
+			'Works on iPhone, Android and desktop, with no sign-up'
+		],
+		players: 'Just you, in any browser',
+		stack: ['Svelte 5', 'Supabase', 'TypeScript'],
+		link: '/games/cocoa-rater',
+		internal: true,
+		cta: 'Rate a cocoa'
 	}
 ];
 

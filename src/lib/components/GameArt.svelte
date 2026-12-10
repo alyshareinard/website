@@ -11,6 +11,9 @@
 		<span class="playing c1"><b>9</b><i>9</i></span>
 		<span class="playing c2 back"></span>
 		<span class="playing c3"><b>4</b><i>4</i></span>
+	{:else if game === 'cocoa-rater'}
+		<span class="mug"><i class="steam s1"></i><i class="steam s2"></i><i class="handle"></i></span>
+		<span class="stars">★★★★☆</span>
 	{/if}
 </div>
 
@@ -32,6 +35,68 @@
 
 	.art.keesh {
 		background: radial-gradient(circle at 70% 20%, #0f6f75, #0a3038 70%);
+	}
+
+	.art.cocoa-rater {
+		background: radial-gradient(circle at 50% 15%, #8a4a2c, #3a1f14 72%);
+		flex-direction: column;
+		gap: 0.7rem;
+	}
+
+	/* Hot chocolate mug */
+	.mug {
+		position: relative;
+		width: 4.6rem;
+		height: 3.6rem;
+		margin-top: 0.8rem;
+		border-radius: 0.4rem 0.4rem 1.6rem 1.6rem;
+		background: linear-gradient(#fbf7ea, #e9dfc8);
+		box-shadow: 0 0.8rem 1.2rem rgba(0, 0, 0, 0.4);
+	}
+
+	.mug::before {
+		content: '';
+		position: absolute;
+		inset: 0.3rem 0.3rem auto;
+		height: 0.7rem;
+		border-radius: 0.5rem;
+		background: #5a2e1b;
+	}
+
+	.handle {
+		position: absolute;
+		right: -1.1rem;
+		top: 0.7rem;
+		width: 1.5rem;
+		height: 1.7rem;
+		border: 0.35rem solid #e9dfc8;
+		border-left: 0;
+		border-radius: 0 1rem 1rem 0;
+	}
+
+	.steam {
+		position: absolute;
+		top: -1.5rem;
+		width: 0.35rem;
+		height: 1.2rem;
+		border-radius: 1rem;
+		background: rgba(255, 255, 255, 0.45);
+	}
+
+	.s1 {
+		left: 1.4rem;
+		transform: rotate(-8deg);
+	}
+
+	.s2 {
+		left: 2.9rem;
+		transform: rotate(8deg);
+	}
+
+	.stars {
+		color: #f0b429;
+		letter-spacing: 0.15em;
+		font-size: 1.2rem;
 	}
 
 	/* Mahjong tiles */

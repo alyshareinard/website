@@ -129,9 +129,13 @@
 					<GameArt game={game.id} />
 					<h3>{game.title}</h3>
 					<p>{game.tagline}</p>
-					<a class="btn-primary" href={game.link} target="_blank" rel="noopener noreferrer"
-						>{game.cta} ↗</a
-					>
+					{#if game.internal}
+						<a class="btn-primary" href={game.link}>{game.cta} →</a>
+					{:else}
+						<a class="btn-primary" href={game.link} target="_blank" rel="noopener noreferrer"
+							>{game.cta} ↗</a
+						>
+					{/if}
 				</article>
 			{/each}
 		</div>
@@ -492,7 +496,8 @@
 			gap: 3rem;
 		}
 
-		.project-grid {
+		.project-grid,
+		.game-grid {
 			grid-template-columns: repeat(3, 1fr);
 		}
 	}
