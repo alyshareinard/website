@@ -128,6 +128,24 @@ export const games = [
 		link: '/games/cocoa-rater',
 		internal: true,
 		cta: 'Rate a cocoa'
+	},
+	{
+		id: 'ridgefire',
+		title: 'Ridgefire',
+		tagline: 'Turn-based tank artillery on a landscape that is new every round.',
+		description:
+			'Set your angle and power, allow for the wind, and blow chunks out of the hills. Play friends on one screen or take on computer tanks, then spend your winnings on bigger weapons, shields and parachutes before the next round.',
+		highlights: [
+			'Random, destructible landscapes',
+			'Two to six tanks, any mix of people and computer',
+			'Seven weapons, plus shields and parachutes',
+			'Nothing to install and no sign-up'
+		],
+		players: 'Two to six on one screen, or solo against the computer',
+		stack: ['JavaScript', 'Canvas'],
+		link: '/games/ridgefire',
+		internal: true,
+		cta: 'Play Ridgefire'
 	}
 ];
 

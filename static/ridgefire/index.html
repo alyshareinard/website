@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridgefire</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#10121a; --panel:#1b1f2c; --line:#343a4f; --text:#eceef6; --dim:#9aa1b8; --accent:#ffb23e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  #wrap { max-width:1200px; margin:0 auto; padding:8px; }
+  #stage { position:relative; }
+  canvas { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; touch-action:none; }
+  #hud { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding:10px 4px; }
+  .ctl { display:flex; align-items:center; gap:6px; }
+  .ctl b { min-width:3.2ch; text-align:right; }
+  input[type=range] { width:150px; accent-color:var(--accent); }
+  button, select, input[type=text] { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 12px; }
+  button { cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled, input:disabled, select:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#201400; font-weight:700; }
+  #help { color:var(--dim); padding:0 4px 8px; }
+  #overlay { position:absolute; z-index:2; inset:0;display:flex; align-items:center; justify-content:center; background:rgba(8,9,14,.62); border-radius:8px; padding:8px; }
+  #overlay[hidden] { display:none; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 22px; max-height:100%; overflow:auto; min-width:min(460px,100%); }
+  .card h1 { margin:0 0 4px; font-size:28px; letter-spacing:.14em; color:var(--accent); }
+  .card h2 { margin:0 0 10px; font-size:18px; }
+  .card p { margin:0 0 12px; color:var(--dim); }
+  .row { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  .row > span:first-child { flex:1; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; }
+  .tanks { display:grid; grid-template-columns:repeat(2, 1fr); column-gap:24px; }
+  table { border-collapse:collapse; width:100%; margin-bottom:12px; }
+  td, th { padding:3px 10px; text-align:right; border-bottom:1px solid var(--line); }
+  td:first-child, th:first-child { text-align:left; }
+  @media (max-width:700px) { .tanks { grid-template-columns:1fr; } .card { font-size:12px; } #overlay { position:fixed; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c" width="1200" height="640" aria-label="Game battlefield"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <div id="hud">
+    <div class="ctl">Angle <button data-a="1" aria-label="Aim left">◀</button><input id="angle" type="range" min="0" max="180" value="45" style="direction:rtl"><button data-a="-1" aria-label="Aim right">▶</button><b id="angleV"></b></div>
+    <div class="ctl">Power <button data-p="-1" aria-label="Less power">−</button><input id="power" type="range" min="1" max="100" value="50"><button data-p="1" aria-label="More power">+</button><b id="powerV"></b></div>
+    <div class="ctl">Weapon <select id="weapon"></select></div>
+    <button id="fire" class="primary">FIRE</button>
+    <button id="mute">Sound: on</button>
+    <button id="quit">New game</button>
+  </div>
+  <div id="help">← → angle · ↑ ↓ power (hold Shift for bigger steps) · Q / E weapon · Space fire</div>
+</div>
+<script>
+'use strict';
+const W = 1200, H = 640, G = 220, SPEED = 7.5, TR = 13, DT = 1/120;
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const WEAPONS = {
+  shell:   {name:'Shell',       r:30,  dmg:45,  price:0,     pack:0},
+  heavy:   {name:'Big Bertha',  r:58,  dmg:70,  price:2500,  pack:3},
+  cluster: {name:'Splitter',    r:28,  dmg:35,  price:3500,  pack:3},
+  roller:  {name:'Tumbler',     r:40,  dmg:60,  price:3000,  pack:3},
+  digger:  {name:'Earth Eater', r:75,  dmg:8,   price:1500,  pack:4},
+  mound:   {name:'Dirt Dumper', r:60,  dmg:0,   price:1500,  pack:4},
+  nova:    {name:'Sunburst',    r:120, dmg:100, price:9000,  pack:1},
+};
+const ITEMS = {
+  shield: {name:'Shield (soaks 60 damage)', price:4000},
+  chute:  {name:'Parachute (stops one fall)', price:1500},
+};
+const COLORS = ['#ff5d5d', '#4db8ff', '#7ee26a', '#e48bff', '#ff9f40', '#ffe14d'];
+const THEMES = [
+  {name:'Dusk',   sky:['#1d1b4a','#a5486a','#ffb36b'], far:'#5b2f5c', near:'#3d2247', dirt:['#7a4a32','#2e1a17'], top:'#d98a4e', stars:40,  orb:'#ffe0a3'},
+  {name:'Night',  sky:['#03040c','#0d1535','#26386b'], far:'#141d3d', near:'#0c1229', dirt:['#3b4a5c','#111722'], top:'#8fb3c9', stars:220, orb:'#e6ecff'},
+  {name:'Noon',   sky:['#3b86d6','#8cc4ee','#e3f4fb'], far:'#8aa7c0', near:'#62856f', dirt:['#8a6a3d','#3f2d1a'], top:'#72b043', stars:0,   orb:'#fff6c8'},
+  {name:'Mars',   sky:['#3a1410','#8e3b22','#e8975a'], far:'#7a3522', near:'#5a2418', dirt:['#b5562c','#451a10'], top:'#f0a060', stars:30,  orb:'#ffd9c0'},
+  {name:'Tundra', sky:['#2a3f5f','#6d8fb0','#cfe0ea'], far:'#7f98b3', near:'#546f8c', dirt:['#7e93a8','#2c3a4c'], top:'#f4fbff', stars:25,  orb:'#ffffff'},
+  {name:'Toxic',  sky:['#06130f','#0f3b2c','#5b8f3a'], far:'#123a2a', near:'#0b281d', dirt:['#4a3b5e','#1b1426'], top:'#b6ff5a', stars:90,  orb:'#d8ff9e'},
+];
+
+let S = null;            // saved game state
+let phase = 'setup';     // setup | aim | cpu | flying | settle | roundover | shop | over
+let shots = [], booms = [], parts = [], texts = [], falling = false;
+let scenery = document.createElement('canvas'), shake = 0, settleT = 0, cpu = null;
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function tone(freq, dur, type='square', vol=.08, slide=0) {
+  if (muted) return;
+  try {
+    ac = ac || new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+
+/* ---------- world generation ---------- */
+function ridge(base, amp, rough) {
+  // midpoint displacement
+  const n = 1025, a = new Float32Array(n);
+  a[0] = base + rnd(-amp, amp); a[n-1] = base + rnd(-amp, amp);
+  for (let step = n-1, d = amp; step > 1; step /= 2, d *= rough)
+    for (let i = step/2; i < n; i += step) a[i] = (a[i-step/2] + a[i+step/2]) / 2 + rnd(-d, d);
+  return Array.from({length: W}, (_, x) => a[Math.round(x / (W-1) * (n-1))]);
+}
+
+function paintScenery() {
+  const t = THEMES[S.theme];
+  let seed = S.seed;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  scenery.width = W; scenery.height = H;
+  const g = scenery.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  t.sky.forEach((c, i) => sky.addColorStop(i / 2 * .85, c));
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff';
+  for (let i = 0; i < t.stars; i++) { g.globalAlpha = .2 + r() * .8; const s = r() < .93 ? 1.3 : 2.4; g.fillRect(r()*W, r()*H*.65, s, s); }
+  g.globalAlpha = 1;
+  const ox = 100 + r()*(W-200), oy = 70 + r()*120, or = 22 + r()*34;
+  const glow = g.createRadialGradient(ox, oy, or, ox, oy, or*4);
+  glow.addColorStop(0, t.orb + '66'); glow.addColorStop(1, t.orb + '00');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  g.fillStyle = t.orb; g.beginPath(); g.arc(ox, oy, or, 0, 7); g.fill();
+  [[t.far, 330, 130], [t.near, 430, 90]].forEach(([col, base, amp]) => {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+    const f1 = .003 + r()*.004, f2 = .011 + r()*.012, p1 = r()*9, p2 = r()*9;
+    for (let x = 0; x <= W; x += 6) g.lineTo(x, base + Math.sin(x*f1 + p1)*amp*.6 + Math.sin(x*f2 + p2)*amp*.25 + r()*6);
+    g.lineTo(W, H); g.fill();
+  });
+}
+
+function newRound() {
+  S.round++;
+  S.theme = Math.random() * THEMES.length | 0;
+  S.seed = 1 + (Math.random() * 2147483000 | 0);
+  S.ground = ridge(rnd(390, 470), rnd(110, 190), rnd(.48, .6)).map(y => clamp(y, 170, H - 30));
+  const alive = S.players.map((_, i) => i);
+  const slots = [...alive].sort(() => Math.random() - .5);
+  const span = (W - 120) / alive.length;
+  S.players.forEach((p, i) => {
+    p.x = Math.round(60 + span * slots[i] + rnd(span*.2, span*.8));
+    const lvl = S.ground[p.x];
+    for (let x = p.x - 16; x <= p.x + 16; x++) S.ground[x] = lvl;
+    p.y = lvl; p.hp = 100; p.alive = true; p.vy = 0; p.fallFrom = lvl;
+    p.angle = p.x < W/2 ? 55 : 125; p.power = 50; p.weapon = 'shell'; p.err = 1;
+  });
+  S.turn = (S.round - 1) % S.players.length;
+  S.wind = Math.round(rnd(-40, 40));
+  shots = []; booms = []; parts = []; texts = [];
+  paintScenery();
+  startTurn();
+}
+
+/* ---------- turns ---------- */
+const me = () => S.players[S.turn];
+
+function startTurn() {
+  const p = me();
+  if (p.weapon !== 'shell' && !p.ammo[p.weapon]) p.weapon = 'shell';
+  phase = p.cpu ? 'cpu' : 'aim';
+  cpu = p.cpu ? planShot(p) : null;
+  $('overlay').hidden = true;
+  syncHud();
+}
+
+function nextTurn() {
+  if (S.players.filter(p => p.alive).length <= 1) return endRound();
+  do S.turn = (S.turn + 1) % S.players.length; while (!me().alive);
+  S.wind = clamp(S.wind + Math.round(rnd(-9, 9)), -50, 50);
+  startTurn();
+}
+
+function fire() {
+  const p = me(), w = p.weapon;
+  if (w !== 'shell') { if (!p.ammo[w]) return; p.ammo[w]--; }
+  shots = [launch(p, p.angle, p.power, w)];
+  phase = 'flying';
+  tone(180, .18, 'sawtooth', .12, -120);
+  syncHud();
+}
+
+function launch(p, angle, power, w) {
+  const a = angle * Math.PI / 180;
+  return {x: p.x + Math.cos(a)*18, y: p.y - 9 - Math.sin(a)*18, vx: Math.cos(a)*power*SPEED, vy: -Math.sin(a)*power*SPEED,
+          w, owner: S.players.indexOf(p), age: 0, rolling: false, split: false, trail: []};
+}
+
+function move(s, dt) {
+  s.vx += S.wind * dt; s.vy += G * dt;
+  s.x += s.vx * dt; s.y += s.vy * dt; s.age += dt;
+}
+
+function hitTank(s) {
+  return S.players.findIndex((t, i) => t.alive && (i !== s.owner || s.age > .25) && Math.hypot(s.x - t.x, s.y - (t.y - 7)) < TR);
+}
+
+const groundAt = x => S.ground[clamp(Math.round(x), 0, W-1)];
+
+function stepShot(s) {
+  if (s.rolling) {
+    for (let k = 0; k < 2; k++) {
+      const x = Math.round(s.x), nx = x + s.dir;
+      s.age += DT/2; s.travel++;
+      const touching = S.players.some(t => t.alive && Math.abs(t.x - s.x) < TR && Math.abs(t.y - groundAt(s.x)) < 26);
+      if (touching || nx < 0 || nx >= W || S.ground[nx] < S.ground[x] - 1.2 || s.travel > 700) return detonate(s);
+      s.x = nx; s.y = S.ground[nx] - 4;
+    }
+    return true;
+  }
+  const wasUp = s.vy < 0;
+  move(s, DT);
+  if (s.w === 'cluster' && !s.split && wasUp && s.vy >= 0) {
+    for (let i = -2; i <= 2; i++) shots.push({...s, vx: s.vx + i*38, vy: rnd(-20, 10), split: true, trail: []});
+    tone(700, .15, 'triangle', .09, 400);
+    return false;
+  }
+  if (s.x < -40 || s.x > W + 40 || s.y > H + 40) return false;
+  if (hitTank(s) >= 0) return detonate(s);
+  if (s.x >= 0 && s.x < W && s.y >= groundAt(s.x)) {
+    s.y = groundAt(s.x);
+    if (s.w === 'roller') {
+      const x = Math.round(s.x);
+      const l = groundAt(x - 8), r = groundAt(x + 8);   // larger y is lower
+      s.dir = r > l ? 1 : l > r ? -1 : (s.vx >= 0 ? 1 : -1);
+      s.rolling = true; s.travel = 0;
+      return true;
+    }
+    return detonate(s);
+  }
+  return true;
+}
+
+/* ---------- explosions ---------- */
+function detonate(s) { explode(s.x, s.y, s.w, s.owner); return false; }
+
+function explode(x, y, key, owner) {
+  const w = WEAPONS[key] || {r:34, dmg:25};
+  booms.push({x, y, r: w.r, t: 0, dirt: key === 'mound'});
+  shake = Math.min(14, w.r / 8);
+  tone(key === 'nova' ? 90 : 140, .25 + w.r/160, 'sawtooth', .16, -100);
+  const g = S.ground, col = THEMES[S.theme].top;
+  for (let i = Math.max(0, Math.ceil(x - w.r)); i <= Math.min(W-1, Math.floor(x + w.r)); i++) {
+    const half = Math.sqrt(w.r*w.r - (i-x)*(i-x));
+    if (key === 'mound') {
+      if (S.players.some(t => t.alive && Math.abs(t.x - i) < 12)) continue;
+      g[i] = Math.max(90, g[i] - half*1.1);
+    } else {
+      // dirt above the blast falls into the hole
+      const cut = (y + half) - Math.max(y - half, g[i]);
+      if (cut > 0) g[i] = Math.min(H - 6, g[i] + cut);
+    }
+  }
+  if (key !== 'mound') for (let i = 0; i < w.r; i++) {
+    const a = rnd(Math.PI, 2*Math.PI), v = rnd(40, 260);
+    parts.push({x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: rnd(.4, 1.1), c: i % 3 ? col : '#ffb23e'});
+  }
+  if (w.dmg) S.players.forEach((t, i) => {
+    if (!t.alive) return;
+    const d = Math.max(0, Math.hypot(x - t.x, y - (t.y - 7)) - TR);
+    if (d < w.r) hurt(i, Math.round(w.dmg * (1 - d / w.r * .75)), owner);
+  });
+}
+
+function hurt(i, amount, owner) {
+  const t = S.players[i];
+  if (!t.alive || amount <= 0) return;
+  if (t.shield > 0) {
+    const soak = Math.min(t.shield, amount);
+    t.shield -= soak; amount -= soak;
+  }
+  const dealt = Math.min(t.hp, amount);
+  t.hp -= dealt;
+  texts.push({x: t.x, y: t.y - 30, s: dealt ? '-' + dealt : 'blocked', c: COLORS[t.color], t: 0});
+  if (owner !== i) { S.players[owner].money += dealt * 25; S.players[owner].score += dealt; }
+  if (t.hp <= 0) {
+    t.alive = false;
+    if (owner !== i) { S.players[owner].money += 2000; S.players[owner].score += 50; }
+    explode(t.x, t.y - 7, 'wreck', owner);
+  }
+}
+
+function settle(dt) {
+  let moving = false;
+  S.players.forEach((t, i) => {
+    if (!t.alive) return;
+    const floor = S.ground[t.x];
+    if (floor > t.y + .5) {
+      moving = true;
+      t.vy = t.chute && floor - t.fallFrom > 24 ? Math.min(t.vy + G*dt, 90) : t.vy + G*2*dt;
+      t.y = Math.min(floor, t.y + t.vy*dt);
+    } else {
+      t.y = floor;                       // rides up on added dirt
+      const drop = t.y - t.fallFrom;
+      t.vy = 0; t.fallFrom = t.y;
+      if (drop > 24) {
+        if (t.chute) { t.chute--; texts.push({x:t.x, y:t.y-30, s:'chute!', c:'#fff', t:0}); }
+        else hurt(i, Math.round((drop - 24) * .5), S.turn);
+      }
+    }
+  });
+  return moving;
+}
+
+/* ---------- computer player ---------- */
+function simulate(p, angle, power) {
+  const s = launch(p, angle, power, 'shell');
+  for (let i = 0; i < 600; i++) {
+    move(s, 1/60);
+    if (s.x < -40 || s.x > W+40 || s.y > H) return null;
+    const hit = hitTank(s);
+    if (hit >= 0 || (s.x >= 0 && s.x < W && s.y >= groundAt(s.x))) return {x: s.x, y: s.y};
+  }
+  return null;
+}
+
+function planShot(p) {
+  const foes = S.players.filter(t => t.alive && t !== p);
+  const target = foes.sort((a, b) => (Math.abs(a.x-p.x) + a.hp*4) - (Math.abs(b.x-p.x) + b.hp*4))[0];
+  let best = {d: 1e9, angle: target.x > p.x ? 45 : 135, power: 60};
+  for (let angle = 8; angle <= 172; angle += 3) for (let power = 15; power <= 100; power += 2) {
+    const h = simulate(p, angle, power);
+    if (!h) continue;
+    let d = Math.hypot(h.x - target.x, h.y - (target.y - 7));
+    if (Math.hypot(h.x - p.x, h.y - p.y) < 70) d += 2000;
+    d += Math.abs(angle - 90) < 12 ? 8 : 0;
+    if (d < best.d) best = {d, angle, power};
+  }
+  const owned = ['nova','heavy','cluster','roller'].filter(k => p.ammo[k]);
+  const weapon = owned.length && Math.random() < .6 ? owned[0] : 'shell';
+  const skill = [0, 11, 5.5, 2][p.cpu] * p.err;
+  p.err = Math.max(.35, p.err * .8);       // it walks its shots in
+  return {angle: clamp(Math.round(best.angle + rnd(-skill, skill)), 0, 180),
+          power: clamp(Math.round(best.power + rnd(-skill, skill)*.7), 1, 100), weapon, t: 0};
+}
+
+function cpuShop(p) {
+  const list = [...Object.keys(WEAPONS).filter(k => k !== 'shell' && k !== 'digger' && k !== 'mound'), 'shield', 'chute'];
+  for (let i = 0; i < 6; i++) {
+    const k = pick(list);
+    if (!(k === 'shield' && p.shield) && !(k === 'chute' && p.chute > 1)) buy(p, k);
+  }
+}
+
+function buy(p, k) {
+  const it = WEAPONS[k] || ITEMS[k];
+  if (p.money < it.price || (k === 'shield' && p.shield >= 60)) return;
+  p.money -= it.price;
+  if (k === 'shield') p.shield = 60;
+  else if (k === 'chute') p.chute++;
+  else p.ammo[k] = (p.ammo[k] || 0) + it.pack;
+}
+
+/* ---------- screens ---------- */
+function show(html) { $('overlay').innerHTML = '<div class="card">' + html + '</div>'; $('overlay').hidden = false; syncHud(); }
+
+function setupScreen() {
+  phase = 'setup';
+  const rows = COLORS.map((_, i) => i).map(i => `<div class="row"><span><span class="sw" style="background:${COLORS[i]}"></span> Tank ${i+1}</span>
+    <select id="p${i}">${['Off','Human','CPU: rookie','CPU: gunner','CPU: ace'].map((n, v) =>
+      `<option value="${v}" ${v === [1,3,0,0,0,0][i] ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`).join('');
+  show(`<h1>RIDGEFIRE</h1><p>Turn-based artillery. New landscape every round.</p><div class="tanks">${rows}</div>
+    <div class="row"><span>Rounds</span><select id="rounds"><option>3</option><option selected>5</option><option>10</option></select></div>
+    <div class="row"><span id="warn" style="color:var(--accent)"></span><button class="primary" id="go">Start battle</button></div>`);
+  $('go').onclick = () => {
+    const names = ['Red','Blue','Green','Violet','Orange','Yellow'], players = [];
+    const kinds = COLORS.map((_, i) => +$('p'+i).value);
+    kinds.forEach((v, i) => { if (v) players.push({name: names[i], color: i, cpu: v - 1, money: 5000, score: 0, ammo: {heavy: 2}, shield: 0, chute: 1}); });
+    if (players.length < 2) { $('warn').textContent = 'Pick at least two tanks.'; return; }
+    S = {players, round: 0, rounds: +$('rounds').value};
+    newRound();
+  };
+}
+
+function standings() {
+  return `<table><tr><th>Tank</th><th>Score</th><th>Cash</th></tr>${[...S.players].sort((a,b) => b.score - a.score)
+    .map(p => `<tr><td><span class="sw" style="background:${COLORS[p.color]}"></span> ${p.name}</td><td>${p.score}</td><td>$${p.money}</td></tr>`).join('')}</table>`;
+}
+
+function endRound() {
+  const win = S.players.find(p => p.alive);
+  S.players.forEach(p => p.money += 2000);
+  if (win) { win.money += 3000; win.score += 100; }
+  const last = S.round >= S.rounds;
+  phase = last ? 'over' : 'roundover';
+  let title = win ? `${win.name} takes round ${S.round}` : `Round ${S.round}: nobody survived`;
+  if (last) {
+    const top = Math.max(...S.players.map(p => p.score));
+    title = S.players.filter(p => p.score === top).map(p => p.name).join(' and ') + ' win' + (S.players.filter(p => p.score === top).length > 1 ? '' : 's') + ' the war';
+  }
+  show(`<h2>${title}</h2>${standings()}<div class="row"><span></span><button class="primary" id="go">${last ? 'New game' : 'To the armory'}</button></div>`);
+  $('go').onclick = last ? setupScreen : () => shop(0);
+  tone(440, .2, 'triangle', .1); setTimeout(() => tone(660, .35, 'triangle', .1), 180);
+}
+
+function shop(i) {
+  while (i < S.players.length && S.players[i].cpu) cpuShop(S.players[i++]);
+  if (i >= S.players.length) return newRound();
+  phase = 'shop';
+  const p = S.players[i];
+  const rows = Object.entries({...WEAPONS, ...ITEMS}).filter(([k]) => k !== 'shell').map(([k, it]) => {
+    const own = k === 'shield' ? (p.shield ? 'on' : 0) : k === 'chute' ? p.chute : p.ammo[k] || 0;
+    return `<div class="row"><span>${it.name}${it.pack ? ' ×' + it.pack : ''} <small style="color:var(--dim)">have ${own}</small></span>
+      <button data-buy="${k}" ${p.money < it.price || (k === 'shield' && p.shield >= 60) ? 'disabled' : ''}>$${it.price}</button></div>`;
+  }).join('');
+  show(`<h2>Armory: <span class="sw" style="background:${COLORS[p.color]}"></span> ${p.name} — $${p.money}</h2>${rows}
+    <div class="row"><span></span><button class="primary" id="go">Done</button></div>`);
+  $('overlay').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { buy(p, b.dataset.buy); shop(i); });
+  $('go').onclick = () => shop(i + 1);
+}
+
+/* ---------- controls ---------- */
+function syncHud() {
+  const can = phase === 'aim';
+  document.querySelectorAll('#hud input, #hud select, #hud button[data-a], #hud button[data-p], #fire').forEach(e => e.disabled = !can || !$('overlay').hidden);
+  if (!S || !S.players || phase === 'setup') { $('angleV').textContent = $('powerV').textContent = ''; return; }
+  const p = me();
+  $('angle').value = p.angle; $('power').value = p.power;
+  $('angleV').textContent = p.angle + '°'; $('powerV').textContent = p.power;
+  $('weapon').innerHTML = Object.keys(WEAPONS).filter(k => k === 'shell' || p.ammo[k] || k === p.weapon)
+    .map(k => `<option value="${k}">${WEAPONS[k].name} ${k === 'shell' ? '∞' : '×' + (p.ammo[k] || 0)}</option>`).join('');
+  $('weapon').value = p.weapon;
+}
+function aim(da, dp) {
+  if (phase !== 'aim') return;
+  const p = me();
+  p.angle = clamp(p.angle + da, 0, 180); p.power = clamp(p.power + dp, 1, 100);
+  syncHud();
+}
+function cycle(d) {
+  if (phase !== 'aim') return;
+  const p = me(), have = Object.keys(WEAPONS).filter(k => k === 'shell' || p.ammo[k]);
+  p.weapon = have[(have.indexOf(p.weapon) + d + have.length) % have.length];
+  syncHud();
+}
+$('angle').oninput = e => aim(+e.target.value - me().angle, 0);
+$('power').oninput = e => aim(0, +e.target.value - me().power);
+$('weapon').onchange = e => { if (phase === 'aim') me().weapon = e.target.value; e.target.blur(); };
+$('fire').onclick = e => { e.target.blur(); if (phase === 'aim') fire(); };
+$('mute').onclick = e => { muted = !muted; e.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); e.target.blur(); };
+let quitArmed = 0;
+$('quit').onclick = e => {
+  if (phase !== 'setup' && Date.now() - quitArmed > 2500) {
+    quitArmed = Date.now(); e.target.textContent = 'Click again to quit';
+    setTimeout(() => e.target.textContent = 'New game', 2500);
+    return;
+  }
+  e.target.textContent = 'New game'; shots = []; S = null; setupScreen();
+};
+document.querySelectorAll('[data-a],[data-p]').forEach(b => b.onclick = () => aim(+(b.dataset.a || 0), +(b.dataset.p || 0)));
+addEventListener('keydown', e => {
+  if (phase !== 'aim') return;
+  const n = e.shiftKey ? 5 : 1;
+  const act = {ArrowLeft: () => aim(n, 0), ArrowRight: () => aim(-n, 0), ArrowUp: () => aim(0, n), ArrowDown: () => aim(0, -n),
+               KeyQ: () => cycle(-1), KeyE: () => cycle(1), Space: () => { if (!e.repeat) fire(); }}[e.code];
+  if (act) { e.preventDefault(); act(); }
+});
+
+/* ---------- loop ---------- */
+function update(dt) {
+  if (phase === 'cpu') {
+    const p = me();
+    cpu.t += dt;
+    if (cpu.t > .5) {
+      p.weapon = cpu.weapon;
+      p.angle += Math.sign(cpu.angle - p.angle) * Math.min(Math.abs(cpu.angle - p.angle), 2);
+      p.power += Math.sign(cpu.power - p.power) * Math.min(Math.abs(cpu.power - p.power), 2);
+      syncHud();
+      if (p.angle === cpu.angle && p.power === cpu.power && cpu.t > 1.2) fire();
+    }
+  }
+  if (phase === 'flying') {
+    for (let n = Math.round(dt / DT); n > 0 && shots.length; n--) {
+      for (const s of [...shots]) {
+        const keep = stepShot(s);
+        if (!keep) shots.splice(shots.indexOf(s), 1);
+        else if (s.trail.push([s.x, s.y]) > 40) s.trail.shift();
+      }
+    }
+    if (!shots.length) { phase = 'settle'; settleT = 0; }
+  }
+  booms.forEach(b => b.t += dt); booms = booms.filter(b => b.t < .5);
+  parts.forEach(p => { p.vy += G*2*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt; }); parts = parts.filter(p => p.life > 0);
+  texts.forEach(t => { t.t += dt; t.y -= 22*dt; }); texts = texts.filter(t => t.t < 1.4);
+  if (S && (phase === 'settle' || phase === 'flying')) falling = settle(dt);
+  if (phase === 'settle') {
+    settleT += dt;
+    if (!falling && !booms.length && settleT > .9) nextTurn();
+  }
+  shake *= Math.pow(.01, dt);
+}
+
+function draw() {
+  cx.save();
+  if (!S || !S.ground) { cx.fillStyle = '#10121a'; cx.fillRect(0, 0, W, H); cx.restore(); return; }
+  if (shake > .5) cx.translate(rnd(-shake, shake), rnd(-shake, shake));
+  cx.drawImage(scenery, 0, 0);
+  const th = THEMES[S.theme];
+  const dg = cx.createLinearGradient(0, 200, 0, H);
+  dg.addColorStop(0, th.dirt[0]); dg.addColorStop(1, th.dirt[1]);
+  cx.fillStyle = dg; cx.beginPath(); cx.moveTo(-20, H+20); cx.lineTo(-20, S.ground[0]);
+  S.ground.forEach((y, x) => cx.lineTo(x, y));
+  cx.lineTo(W+20, S.ground[W-1]); cx.lineTo(W+20, H+20); cx.fill();
+  cx.strokeStyle = th.top; cx.lineWidth = 3; cx.beginPath();
+  S.ground.forEach((y, x) => x ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.stroke();
+
+  S.players.forEach((t, i) => {
+    if (!t.alive) return;
+    const col = COLORS[t.color], a = t.angle * Math.PI/180;
+    cx.lineCap = 'round';
+    cx.strokeStyle = col; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(t.x, t.y-9);
+    cx.lineTo(t.x + Math.cos(a)*18, t.y - 9 - Math.sin(a)*18); cx.stroke();
+    cx.fillStyle = col; cx.beginPath(); cx.arc(t.x, t.y-7, 7, Math.PI, 0); cx.fill();
+    cx.beginPath(); cx.roundRect(t.x-13, t.y-7, 26, 7, 3); cx.fill();
+    cx.fillStyle = '#0008'; for (let k = -8; k <= 8; k += 8) { cx.beginPath(); cx.arc(t.x+k, t.y-2, 2.2, 0, 7); cx.fill(); }
+    if (t.shield > 0) { cx.strokeStyle = '#9fe8ffaa'; cx.lineWidth = 2; cx.beginPath(); cx.arc(t.x, t.y-7, 22, 0, 7); cx.stroke(); }
+    cx.fillStyle = '#000a'; cx.fillRect(t.x-16, t.y+6, 32, 5);
+    cx.fillStyle = col; cx.fillRect(t.x-15, t.y+7, 30*t.hp/100, 3);
+    if (i === S.turn && (phase === 'aim' || phase === 'cpu')) {
+      const b = t.y - 42 + Math.sin(performance.now()/180)*3;
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.moveTo(t.x-6, b); cx.lineTo(t.x+6, b); cx.lineTo(t.x, b+8); cx.fill();
+    }
+  });
+
+  shots.forEach(s => {
+    cx.strokeStyle = '#ffffff66'; cx.lineWidth = 1.5; cx.beginPath();
+    s.trail.forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.stroke();
+    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(s.x, s.y, s.w === 'nova' || s.w === 'heavy' ? 5 : 3, 0, 7); cx.fill();
+    if (s.y < 0) { cx.beginPath(); cx.moveTo(s.x, 6); cx.lineTo(s.x-6, 16); cx.lineTo(s.x+6, 16); cx.fill(); }
+  });
+  booms.forEach(b => {
+    const k = b.t / .5, r = b.r * Math.min(1, k*2.2);
+    cx.globalAlpha = 1 - k;
+    const g = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+    g.addColorStop(0, '#fff'); g.addColorStop(.4, b.dirt ? th.top : '#ffd04d'); g.addColorStop(1, b.dirt ? th.dirt[0] : '#e0402000');
+    cx.fillStyle = g; cx.beginPath(); cx.arc(b.x, b.y, r, 0, 7); cx.fill();
+  });
+  parts.forEach(p => { cx.globalAlpha = clamp(p.life*2, 0, 1); cx.fillStyle = p.c; cx.fillRect(p.x, p.y, 3, 3); });
+  cx.globalAlpha = 1;
+  cx.textAlign = 'center'; cx.font = 'bold 16px ui-monospace, Menlo, monospace';
+  texts.forEach(t => { cx.lineWidth = 4; cx.strokeStyle = '#000'; cx.strokeText(t.s, t.x, t.y); cx.fillStyle = t.c; cx.fillText(t.s, t.x, t.y); });
+  cx.restore();
+
+  const p = me(), wd = S.wind;
+  cx.fillStyle = '#0009'; cx.fillRect(0, 0, W, 34);
+  cx.font = 'bold 18px ui-monospace, Menlo, monospace'; cx.textAlign = 'left';
+  cx.fillStyle = COLORS[p.color]; cx.fillText(`${p.name}${p.cpu ? ' (CPU)' : ''}  HP ${p.hp}${p.shield ? '  SHIELD ' + p.shield : ''}`, 12, 23);
+  cx.fillStyle = '#fff'; cx.textAlign = 'center';
+  cx.fillText(`WIND ${wd < 0 ? '◀ ' : ''}${Math.abs(wd)}${wd > 0 ? ' ▶' : ''}`, W/2, 23);
+  cx.textAlign = 'right'; cx.fillText(`${THEMES[S.theme].name} · Round ${S.round}/${S.rounds}`, W-12, 23);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  update(dt); draw();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start ---------- */
+function start() {
+  setupScreen();
+  requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>

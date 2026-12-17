@@ -14,6 +14,15 @@
 	{:else if game === 'cocoa-rater'}
 		<span class="mug"><i class="steam s1"></i><i class="steam s2"></i><i class="handle"></i></span>
 		<span class="stars">★★★★☆</span>
+	{:else if game === 'ridgefire'}
+		<svg viewBox="0 0 200 110" preserveAspectRatio="xMidYMax slice">
+			<circle cx="152" cy="28" r="12" fill="#ffe0a3" />
+			<path d="M0 78 L30 62 L62 74 L98 52 L135 82 L170 66 L200 76 V110 H0Z" fill="#7a4a32" />
+			<path d="M46 62 Q100 -8 146 74" fill="none" stroke="#fff" stroke-dasharray="3 5" />
+			<path d="M32 62 a8 8 0 0 1 16 0z M27 62 h26 v7 h-26z M42 57 l10 -9 3 3 -10 9z" fill="#4db8ff" />
+			<circle cx="146" cy="74" r="11" fill="#ffb23e" />
+			<circle cx="146" cy="74" r="5" fill="#fff" />
+		</svg>
 	{/if}
 </div>
 
@@ -41,6 +50,17 @@
 		background: radial-gradient(circle at 50% 15%, #8a4a2c, #3a1f14 72%);
 		flex-direction: column;
 		gap: 0.7rem;
+	}
+
+	.art.ridgefire {
+		background: linear-gradient(#1d1b4a, #a5486a 60%, #ffb36b);
+	}
+
+	.ridgefire svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
 	}
 
 	/* Hot chocolate mug */
