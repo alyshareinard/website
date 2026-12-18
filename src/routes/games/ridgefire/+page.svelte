@@ -42,6 +42,9 @@
 
 	<iframe bind:this={frame} use:watch src="/ridgefire/index.html" title="Ridgefire game"></iframe>
 
+	<p class="note">
+		An original game, inspired by classic DOS artillery games like Scorched Earth and Worms.
+	</p>
 	<p class="note"><a href="/games">Back to games &amp; apps</a></p>
 </div>
 
